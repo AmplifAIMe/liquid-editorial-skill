@@ -80,7 +80,7 @@ def icon_pos(t, items, extra=(), small=False):
     return None
 
 layers, icons, beats, js, sfx = [], [], [], [], []
-report = dict(dur=DUR, hits=[], icons=[], missing_icons=[])
+report = dict(dur=DUR, hits=[], icons=[], missing_icons=[], full=[])
 STAR = "M0,-1 L.22,-.22 L1,0 L.22,.22 L0,1 L-.22,.22 L-1,0 L-.22,-.22Z"
 FX_DEFAULT = {"bolt": "shake", "fire": "pulse", "rocket": "speed", "check": "confetti", "coin": "spin", "heart": "pulse",
               "question": "shake", "star": "sparkle", "skull": "frustrated"}
@@ -148,6 +148,7 @@ for k, m in enumerate(M):
         js.append(f'tl.fromTo("#w{k}_{n}", {{opacity: 0, scale: 1.12, filter: "blur(14px)", transformOrigin: "50% 50%"}}, '
                   f'{{opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.26, ease: "expo.out"}}, {t});')
         audio("thud", t, 0.7, 0.2); report["hits"].append(t)
+    report["full"].append(round(min(t0 + hold - 0.1, t + 0.4), 3))   # when the whole group is on screen (for the board)
     ic = m.get("icon")
     if isinstance(ic, list):   # burst: icons piling up one after another
         placed = []

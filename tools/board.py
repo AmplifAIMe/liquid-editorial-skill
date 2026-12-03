@@ -6,7 +6,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 proj = os.path.abspath(sys.argv[1])
 P = json.load(open(os.path.join(proj, "plan.json")))
-shots = [(m["t"] + min(0.7, (m["end"] - m["t"]) * 0.6), m["text"]) for m in P["moments"]] + \
+full = json.load(open(os.path.join(proj, "build_report.json")))["full"]   # run build.py first
+shots = [(f, m["text"]) for f, m in zip(full, P["moments"])] + \
         [(b["t"] + b["d"] * 0.6, b["beat"].upper()) for b in P.get("beats", [])]
 shots.sort()
 snap = os.path.join(proj, ".hyperframes", "artifacts", "snapshots")
@@ -27,6 +28,6 @@ except OSError:   # FreeType built without WOFF2
 for i, (f, (t, label)) in enumerate(zip(files, shots)):
     x, y = (i % cols) * tw, (i // cols) * (th + 44)
     board.paste(Image.open(f).convert("RGB").resize((tw, th)), (x, y))
-    d.text((x + 8, y + th + 6), f"{t:5.2f}s  {label}"[:40], fill="#eee", font=font)
+    d.text((x + 8, y + th + 6), f"{t:.1f}s {label}"[:22], fill="#eee", font=font)
 board.save(os.path.join(proj, "board.jpg"), quality=88)
 print("board ->", os.path.join(proj, "board.jpg"))
