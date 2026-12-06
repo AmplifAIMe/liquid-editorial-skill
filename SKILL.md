@@ -86,6 +86,16 @@ Run once: `zsh ~/.claude/skills/liquid-editorial/tools/setup.sh`. Load the `hype
   contour tuck excepted). If a word won't fit readable, shorten it or cut a word. `check.py` enforces this.
 - **Liquid.** The longest word runs vertical down the widest side column, the others share the top band; feet follow
   the contour, tops sit on the frame edge; fade 75 % → 20 % toward the body with a colour ramp; no extrusion.
+- **On the cue word (HARD).** Every full-screen beat starts ON the word that brings it ("universidad" brings the
+  students), looked up in words.json, never at a shot-list window, board time or camera cut. Each beat has `"cue"`;
+  `check.py` fails a beat that lands before its cue or has none. Steps inside a beat (a second logo, a number) get
+  their own cue too (`r1_at`, `views_at`, `money_at` on `compare`).
+- **Glued letters.** Letters touch edge to edge (ink bounds, `LIQUID_GAP` 0) and every other letter is a shade lighter
+  so thin letters still read. Every single word pours in the top band (min depth 560 px); side columns read as poles.
+- **Full-screen beats:** `broll` (photo/clip; rotating slab / circle / split / punch entrances, word + line above,
+  sticker; `frame169` shows a 16:9 clip whole with MG above and below; `fit`/`z0`/`z1`/`origin` for screenshot moves),
+  `bigicon` (a logo slams in with rings + sparkles in its own `accent` colour, no rays), `compare` (two platforms
+  stacked, money counts up). Videos are always their own timed element, never nested in a timed div.
 - **Every second.** Something new at least every 1.5 s: a word, an icon entrance, a beat, a whip. The hook is the
   densest part. `check.py` warns over 1.5 s and fails over 2.5 s.
 - **Icons are big and alive.** Up to ~half the screen, never on the face (they may sit on the chest/hoodie), enter from
@@ -118,3 +128,16 @@ Bundled stickers + code FX are free and are the default. Only if the user asks f
 - `tools/build.py`, `check.py`, `board.py`: HyperFrames build, rule gate, snapshot board
 - `tools/make_sfx.sh`: license-free synthesized pop/thud/whoosh/swipe/boom/riser (replace with your own, same names)
 - `templates/stickers/*.svg`, `templates/grade.json`, `assets/fonts/unbounded-900.woff2` (SIL OFL 1.1)
+
+## Thumbnail (cover): every video, after the final render (HARD)
+
+Every finished video gets a designed thumbnail made with the `higgsfield-youtube-thumbnail` skill (Higgsfield CLI);
+never ship a raw frame as the cover. Run it once the final render is approved, before scheduling.
+- Ratio `9:16` for Shorts / Reels / TikTok covers (faces in the upper two-thirds); add a `16:9` version only for a
+  long-form YouTube upload.
+- Reference images: the speaker's own face (a clean, sharp frame from the plate, eyes open) plus any real logo the
+  video is about. The concept must be truthful to the video: the same hook, numbers and names, nothing invented.
+- Keep the TikTok/IG UI zones clear: no text in the bottom ~25 % or behind the right-side buttons.
+- Look at every variant before using it; pick one, save it next to the render as `cover.jpg` (1080x1920), and pass it
+  as the post's cover/thumbnail when scheduling.
+- Creator-specific settings (credit budget, model, where the cover goes) live in `LOCAL.md`.

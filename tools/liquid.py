@@ -18,7 +18,10 @@ from fontTools.pens.boundsPen import BoundsPen
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1080, 1920
-TOP, EDGE, GAP, WGAP, TUCK = 40, 16, 12, 30, 34
+TOP, EDGE, WGAP, TUCK = 40, 16, 30, 34
+# letters are glued: placed by their ink edges (no side bearings), touching edge to edge (C1086 12/05)
+GAP = float(os.environ.get("LIQUID_GAP", "0"))
+# letters of a word are joined with "|" in liquid.json so build.py can shade every other letter (C1086: a glued I vanished into the C)
 RED = ("#ff3b3b", "#e01622", "#8e0912", "#4a040a")
 CREAM = ("#ffffff", "#f1ece6", "#b9b2aa", "#7d766f")
 
@@ -51,6 +54,13 @@ def top_of(word):
         if bp.bounds: tops.append(bp.bounds[3])
     return max(tops)
 
+def ink(ch):
+    """(xMin, ink width) of a glyph, so letters are spaced by what is drawn, not by the font's advance"""
+    bp = BoundsPen(gs); glyph(ch).draw(bp)
+    if not bp.bounds:
+        return 0, (glyph(ch).width or 1)
+    return bp.bounds[0], max(1, bp.bounds[2] - bp.bounds[0])
+
 def draw(ch, f):
     pen = WarpPen(gs, f); glyph(ch).draw(pen); return " ".join(pen.d)
 
@@ -70,31 +80,31 @@ def grad(gid, col, x1, y1, x2, y2):
             f'<stop offset=".7" stop-color="{col[2]}" stop-opacity=".32"/><stop offset="1" stop-color="{col[3]}" stop-opacity=".2"/></linearGradient>')
 
 def horizontal(word, x0, x1, depth_at):
-    adv = [glyph(c).width or 1 for c in word]; tot = x1 - x0 - GAP * (len(word) - 1); CAP = top_of(word)
+    inks = [ink(c) for c in word]; adv = [a for _, a in inks]; tot = x1 - x0 - GAP * (len(word) - 1); CAP = top_of(word)
     ds, x = [], x0
-    for ch, a in zip(word, adv):
+    for ch, (m, a) in zip(word, inks):
         w = tot * a / sum(adv)
-        ds.append(draw(ch, lambda fx, fy, x=x, w=w, a=a: (x + fx / a * w, TOP + (1 - fy / CAP) * depth_at(x + fx / a * w))))
+        ds.append(draw(ch, lambda fx, fy, x=x, w=w, a=a, m=m: (x + (fx - m) / a * w, TOP + (1 - fy / CAP) * depth_at(x + (fx - m) / a * w))))
         x += w + GAP
-    return " ".join(ds)
+    return "|".join(ds)
 
 def vertical(word, side, y0, y1, width_at):
     """left: reads bottom->top, tops on the left edge. right: reads top->bottom, tops on the right edge."""
-    adv = [glyph(c).width or 1 for c in word]; tot = y1 - y0 - GAP * (len(word) - 1); CAP = top_of(word)
+    inks = [ink(c) for c in word]; adv = [a for _, a in inks]; tot = y1 - y0 - GAP * (len(word) - 1); CAP = top_of(word)
     ds = []
     if side == "left":
         y = y1
-        for ch, a in zip(word, adv):
+        for ch, (m, a) in zip(word, inks):
             L = tot * a / sum(adv)
-            ds.append(draw(ch, lambda fx, fy, y=y, L=L, a=a: (EDGE + (1 - fy / CAP) * width_at(y - fx / a * L), y - fx / a * L)))
+            ds.append(draw(ch, lambda fx, fy, y=y, L=L, a=a, m=m: (EDGE + (1 - fy / CAP) * width_at(y - (fx - m) / a * L), y - (fx - m) / a * L)))
             y -= L + GAP
     else:
         y = y0
-        for ch, a in zip(word, adv):
+        for ch, (m, a) in zip(word, inks):
             L = tot * a / sum(adv)
-            ds.append(draw(ch, lambda fx, fy, y=y, L=L, a=a: (W - EDGE - (1 - fy / CAP) * width_at(y + fx / a * L), y + fx / a * L)))
+            ds.append(draw(ch, lambda fx, fy, y=y, L=L, a=a, m=m: (W - EDGE - (1 - fy / CAP) * width_at(y + (fx - m) / a * L), y + (fx - m) / a * L)))
             y += L + GAP
-    return " ".join(ds)
+    return "|".join(ds)
 
 def layout(words, B, force_band=False, first_color=RED):
     head_top = smooth(np.array([np.argmax(B[:, x]) if B[:, x].any() else H for x in range(W)], float))
@@ -121,13 +131,15 @@ def layout(words, B, force_band=False, first_color=RED):
         area_l = (lcol[1] - lcol[0]) * np.median([lw(y) for y in range(*lcol, 20)]) if lcol else 0
         area_r = (rcol[1] - rcol[0]) * np.median([rw(y) for y in range(*rcol, 20)]) if rcol else 0
         best = max(("band", area_band), ("left", area_l), ("right", area_r), key=lambda t: t[1])[0]
+        if band_ok:
+            best = "band"   # the band is the liquid look (feet pour down around the head); side columns read as flat poles (C1086)
         if force_band and band_ok:
             best = "band"
         wd = words[0]
         if best == "band":
             # a letter may be at most ~3.2x as tall as it is wide, or long words turn into skinny stretched poles
             lwid = (W - 2 * EDGE) / len(wd)
-            dmax = min(1240, 3.2 * lwid if len(wd) > 3 else 1240)
+            dmax = min(1240, max(560, 3.2 * lwid) if len(wd) > 3 else 1240)   # >= ENSEÑA depth so long words still pour (C1086)
             # feet follow the head contour (+ the tuck): no depth floor, a floor pushed the middle letters behind the head
             dep = lambda x: min(dmax, max(160, head_top[int(np.clip(x, 0, W - 1))] - TOP + TUCK))
             out.append(dict(i=0, w=wd, d=horizontal(wd, EDGE, W - EDGE, dep), g=("v", TOP, TOP + dmax), c=first_color))

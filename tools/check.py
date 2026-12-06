@@ -5,7 +5,7 @@
 - readable: at most 5 % of a word sits behind the speaker on the layout frame (the contour tuck is allowed for)
 - something new on screen at least every 1.5 s (word, icon or beat entrances)
 - every icon asked for was placed (off the face, off the words), and icons are big (>= 210 px)"""
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, unicodedata
 import numpy as np, cv2
 
 proj = sys.argv[1]
@@ -46,12 +46,25 @@ for k, m in enumerate(P["moments"]):
                 fails.append(f"moment {k}: '{a['w']}' overlaps '{b['w']}' (flip one vertical or cut a word)")
     B = cv2.erode(matte(m["t"] + 0.3).astype(np.uint8), np.ones((81, 81), np.uint8)) > 0   # forgive the 34 px contour tuck
     for a in items:
-        g = raster(a["d"]); area = g.sum()
+        g = raster(a["d"].replace("|", " ")); area = g.sum()
         hid = float((g & B).sum() / area) if area else 1.0
         if hid > 0.05:
             fails.append(f"moment {k} '{a['w']}': {hid:.0%} hidden behind the speaker (max 5 %)")
 hits = [0.0] + R["hits"] + [R["dur"]]
 beats = [(b["t"], b["t"] + b["d"]) for b in P.get("beats", [])]
+# HARD (Richie, repeated 12/05): a beat lands ON its cue word, never before it. Beats carry "cue" (the word that brings them).
+_W = json.load(open(os.path.join(proj, "words.json"))) if os.path.exists(os.path.join(proj, "words.json")) else []
+def _nrm(x):
+    return re.sub(r"[^a-z0-9]", "", "".join(c for c in unicodedata.normalize("NFD", x.lower()) if unicodedata.category(c) != "Mn"))
+for b in P.get("beats", []):
+    if not b.get("cue"):
+        warns.append(f"beat {b['beat']} at {b['t']:.2f}s has no cue word: name the word that brings it in")
+        continue
+    hit = [s_ for s_, e_, w_ in _W if _nrm(w_) == _nrm(b["cue"]) and abs(s_ - b["t"]) < 3]
+    if not hit:
+        fails.append(f"beat {b['beat']} at {b['t']:.2f}s: cue word '{b['cue']}' not said within 3 s")
+    elif b["t"] < min(hit, key=lambda s_: abs(s_ - b["t"])) - 0.02:
+        fails.append(f"beat {b['beat']} at {b['t']:.2f}s lands BEFORE its cue '{b['cue']}' ({min(hit, key=lambda s_: abs(s_ - b['t'])):.2f}s)")
 for a, b in zip(hits, hits[1:]):
     empty = b - a - sum(max(0, min(b, e) - max(a, s)) for s, e in beats)   # a full-screen beat is itself the event
     if empty > 1.5:
